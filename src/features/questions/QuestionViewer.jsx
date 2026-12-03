@@ -1,0 +1,99 @@
+import { useEffect } from "react";
+import Modal from "../../ui/Modal.jsx";
+import { Chip } from "../../ui/Primitives.jsx";
+import { AlertTriangle, ChevronLeft, ChevronRight, Pencil, Star, Trash2 } from "../../ui/icons.js";
+import QuestionView from "../../components/QuestionView.jsx";
+import { formatDuration, percent } from "../../lib/format.js";
+import { isQuestionReady } from "../../lib/schema.js";
+
+export function QuestionStatusChips({ question, stat }) {
+  const ready = isQuestionReady(question);
+  return (
+    <>
+      {!ready && <Chip tone="warn">Needs review</Chip>}
+      {question.starred && <Chip tone="brand">Starred</Chip>}
+      {stat?.last === "correct" && <Chip tone="ok">Last: correct</Chip>}
+      {stat?.last === "wrong" && <Chip tone="bad">Last: wrong</Chip>}
+      {stat?.last === "skipped" && <Chip>Last: skipped</Chip>}
+    </>
+  );
+}
+
+/** Full question — rendered with the same components as the exam — with prev/next. */
+export default function QuestionViewer({ list, index, paperTitles, stats, onIndex, onClose, onEdit, onDelete, onStar }) {
+  const question = list[index];
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+      if (event.key === "ArrowLeft" && index > 0) onIndex(index - 1);
+      if (event.key === "ArrowRight" && index < list.length - 1) onIndex(index + 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [index, list.length, onIndex]);
+
+  if (!question) return null;
+  const stat = stats.get(question.id);
+  const flagged = !isQuestionReady(question);
+
+  return (
+    <Modal
+      size="xl"
+      title={`Question ${question.questionNumber}`}
+      description={paperTitles.get(question.paperId) || question.paperId}
+      onClose={onClose}
+      footer={
+        <div className="viewer-foot">
+          <div className="viewer-nav">
+            <button type="button" className="btn" disabled={index === 0} onClick={() => onIndex(index - 1)} aria-label="Previous question">
+              <ChevronLeft size={16} /> Prev
+            </button>
+            <span className="muted small">{index + 1} / {list.length}</span>
+            <button type="button" className="btn" disabled={index >= list.length - 1} onClick={() => onIndex(index + 1)} aria-label="Next question">
+              Next <ChevronRight size={16} />
+            </button>
+          </div>
+          <div className="viewer-actions">
+            <button type="button" className={`btn ${question.starred ? "btn-active" : ""}`} onClick={() => onStar(question)} aria-pressed={question.starred}>
+              <Star size={15} /> {question.starred ? "Starred" : "Star"}
+            </button>
+            <button type="button" className="btn" onClick={() => onEdit(question)}><Pencil size={15} /> Edit</button>
+            <button type="button" className="btn btn-danger-quiet" onClick={() => onDelete(question)}><Trash2 size={15} /> Delete</button>
+          </div>
+        </div>
+      }
+    >
+      <div className="chip-row">
+        {question.subject && <Chip>{question.subject}</Chip>}
+        {question.topic && <Chip>{question.topic}</Chip>}
+        <QuestionStatusChips question={question} stat={stat} />
+      </div>
+
+      {flagged && (
+        <div className="callout callout-warn">
+          <AlertTriangle size={16} />
+          <div>
+            <strong>Excluded from exams until reviewed.</strong>
+            {question.reviewReasons?.length > 0 && (
+              <ul>{question.reviewReasons.slice(0, 6).map((r) => <li key={r}>{r}</li>)}</ul>
+            )}
+            <button type="button" className="link-btn" onClick={() => onEdit(question)}>Open editor to fix and mark ready</button>
+          </div>
+        </div>
+      )}
+
+      <QuestionView question={question} reveal />
+
+      {stat && (
+        <div className="q-history">
+          <strong>Your exam history</strong>
+          <span>
+            {stat.attempts} attempt{stat.attempts === 1 ? "" : "s"} · {percent(stat.correct, stat.attempts)}% correct ·
+            {" "}{stat.wrong} wrong · {stat.skipped} skipped · avg {formatDuration(stat.timeMs / stat.attempts)}
+          </span>
+        </div>
+      )}
+    </Modal>
+  );
+}
