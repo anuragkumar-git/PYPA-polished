@@ -1131,9 +1131,11 @@ export default function ExamExperience({
             <li><i className="pal pal-right" /> Correct</li>
             <li><i className="pal pal-wrong" /> Incorrect</li>
             <li><i className="pal pal-skipped" /> Unanswered</li>
+            <li><i className="pal pal-review-marked" /> Marked</li>
           </>
         ) : (
           <>
+            <li><i className="pal is-current" /> Current</li>
             <li><i className="pal pal-not-visited" /> Not visited</li>
             <li><i className="pal pal-answered" /> Answered</li>
             <li><i className="pal pal-not-answered" /> Not answered</li>

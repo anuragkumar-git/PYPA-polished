@@ -38,6 +38,7 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --sidebar: 248px;
   --tabbar: 62px;
+  --pal-is-current-outline: #0e1217;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -57,12 +58,13 @@
     --ok-soft: #12301f;
     --warn: #f0b24a;
     --warn-soft: #382a0d;
-    --bad: #ff7a7a;
+    --bad: #ee6565;
     --bad-soft: #3a1717;
     --info-soft: #14253f;
     --shadow-sm: none;
     --shadow-md: 0 6px 20px rgb(0 0 0 / 40%);
     --shadow-lg: 0 20px 50px rgb(0 0 0 / 60%);
+    --pal-is-current-outline: #e8edf3;
   }
 }
 
@@ -1785,6 +1787,15 @@ main:focus {
   background: #fff;
   /* border-radius: 4px; */
 }
+/* Dark Mode */
+@media (prefers-color-scheme: dark) {
+  .q-img,
+  .opt-img {
+    background: transparent;
+    filter: invert(1) hue-rotate(180deg);
+    mix-blend-mode: screen;
+  }
+}
 .img-skeleton {
   display: inline-block;
   width: 140px;
@@ -2217,12 +2228,34 @@ i.pal {
   margin-right: 6px;
   cursor: default;
 }
+i.pal-review-marked {
+  width: 18px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line-strong);
+}
+i.is-current {
+  border-color: color-mix(
+    in srgb,
+    var(--pal-is-current-outline) 99%,
+    transparent
+  );
+  background: var(--bad-soft);
+}
+.pal.is-current {
+  border-color: color-mix(
+    in srgb,
+    var(--pal-is-current-outline) 99%,
+    transparent
+  );
+}
 .pal:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
 .pal-not-visited {
   background: var(--surface-2);
+  color: var(--muted);
 }
 .pal-answered {
   background: var(--ok);
@@ -2230,21 +2263,26 @@ i.pal {
   color: #fff;
 }
 .pal-not-answered {
-  background: var(--bad);
-  border-color: var(--bad);
-  color: #fff;
+  background: var(--bad-soft);
+  border-color: color-mix(in srgb, var(--bad) 45%, transparent);
+  color: var(--bad);
 }
 .pal-marked {
-  background: #7a4fd0;
-  border-color: #7a4fd0;
-  color: #fff;
+  border-color: #fff0c9;
+  background: #fff0c9;
+  color: #80540c;
   border-radius: 50%;
 }
 .pal-answered-marked {
-  background: #7a4fd0;
-  border-color: var(--ok);
+  border-color: #8b65b5;
+  background: #8b65b5;
   border-width: 3px;
   color: #fff;
+  border-radius: 50%;
+}
+i.pal-marked,
+i.pal-answered-marked {
+  width: 18px;
   border-radius: 50%;
 }
 .pal-right {
@@ -2262,13 +2300,10 @@ i.pal {
   border-color: var(--line-strong);
   color: var(--muted);
 }
-.pal.is-current {
-  outline: 3px solid var(--brand);
-  outline-offset: 2px;
-}
 .ex-legend {
   list-style: none;
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   font-size: 0.82rem;
   color: var(--muted);
