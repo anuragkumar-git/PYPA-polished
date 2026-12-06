@@ -87,7 +87,7 @@ export default function QuestionViewer({ list, index, paperTitles, stats, onInde
         </div>
       )}
 
-      {anyTranslation && (
+      {anyTranslation && hasTranslation(question) &&(
         <div className="lang-switch">
           <Segmented
             label="Question language"
@@ -99,7 +99,7 @@ export default function QuestionViewer({ list, index, paperTitles, stats, onInde
               { value: "both", label: "Both" },
             ]}
           />
-          {!hasTranslation(question) && <span className="muted small">This question has a single language.</span>}
+          {/* {!hasTranslation(question) && <span className="muted small">This question has a single language.</span>} */}
         </div>
       )}
 

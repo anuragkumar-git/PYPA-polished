@@ -1326,6 +1326,15 @@ export default function ExamExperience({
                 </button>
               </>
             )}
+            {!reviewMode && nextQuestionId && (
+              <button
+                type="button"
+                className="btn btn-quiet"
+                onClick={() => setConfirmSubmit(true)}
+              >
+                Submit
+              </button>
+            )}
             {exam?.status !== "submitted" && (
               <button
                 type="button"
@@ -1649,29 +1658,30 @@ export default function ExamExperience({
                   </span>
                 </div>
               )}
-              <nav className="ex-sections-tabs" aria-label="Exam sections">
-                {exam.sections.map((section, index) => (
-                  <button
-                    type="button"
-                    key={section.name}
-                    aria-current={
-                      index === currentSectionIndex ? "page" : undefined
-                    }
-                    className={`ex-tab ${index === currentSectionIndex ? "is-active" : ""} ${section.locked ? "is-locked" : ""}`}
-                    disabled={
-                      !reviewMode && (sectionalTiming || section.locked)
-                    }
-                    onClick={() => {
-                      const qid = section.questionIds[0];
-                      if (qid && !section.locked) navigateTo(qid);
-                    }}
-                  >
-                    {section.name}
-                    {section.locked && " · locked"}
-                  </button>
-                ))}
-              </nav>
-
+              {exam.sections.length > 1 && (
+                <nav className="ex-sections-tabs" aria-label="Exam sections">
+                  {exam.sections.map((section, index) => (
+                    <button
+                      type="button"
+                      key={section.name}
+                      aria-current={
+                        index === currentSectionIndex ? "page" : undefined
+                      }
+                      className={`ex-tab ${index === currentSectionIndex ? "is-active" : ""} ${section.locked ? "is-locked" : ""}`}
+                      disabled={
+                        !reviewMode && (sectionalTiming || section.locked)
+                      }
+                      onClick={() => {
+                        const qid = section.questionIds[0];
+                        if (qid && !section.locked) navigateTo(qid);
+                      }}
+                    >
+                      {section.name}
+                      {section.locked && " · locked"}
+                    </button>
+                  ))}
+                </nav>
+              )}
               {currentSection?.locked && (
                 <div className="callout callout-warn">
                   <AlertTriangle size={16} /> This section has ended and is
@@ -1861,15 +1871,6 @@ export default function ExamExperience({
                   >
                     {reviewMode ? "Next" : "Save & next"}{" "}
                     <ChevronRight size={16} />
-                  </button>
-                )}
-                {!reviewMode && nextQuestionId && (
-                  <button
-                    type="button"
-                    className="btn btn-quiet"
-                    onClick={() => setConfirmSubmit(true)}
-                  >
-                    Submit
                   </button>
                 )}
               </div>

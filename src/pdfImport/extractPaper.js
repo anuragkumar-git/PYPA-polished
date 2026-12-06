@@ -9,13 +9,13 @@
  * located from the text itself and from the rendered ink. Everything runs in the browser.
  */
 import { readTextRuns } from './pdfRuns.js';
-import { createActualTextReader, readFontInfo } from './actualText.js';
-import { fixGujaratiVisualOrder, looksVisualOrder } from './gujaratiFix.js';
 import { rasterizePage, releaseRaster, buildInk, inkBBox, rowProfile, bandsOf, isRuleBand, quietestRow, frameColumn, colourCensus, cropToBlob } from './imageCrop.js';
 import {
   splitHiddenText, buildLines, splitSegments, linesToText, linesToHtml, parseHeader, factorOutPassages, hasIndic,
   isChromeLine, INFO_LABEL, parseInfo, chosenToLabel, isGreen, isRed,
 } from './parsePaper.js';
+import { fixGujaratiVisualOrder, looksVisualOrder } from './gujaratiFix.js';
+import { createActualTextReader, readFontInfo } from './actualText.js';
 
 const Q_LABEL = /^Q\.?\s*(\d+)$/i;
 const OPT_LABEL = /^\s*\(?([A-Ea-e]|[1-9])[.)]\s?/;
@@ -181,7 +181,8 @@ export async function extractPaper(source, opts = {}) {
       if (afterLabel) qTextXs.push(afterLabel.x);
       const qTextX = afterLabel?.x ?? median(qTextXs) ?? q.x2 + 1.2 * q.fs;
       const optX = labels.length ? Math.min(...labels.map((l) => l.x)) : qTextX;
-      const optColX = Math.min(optX, qTextX);   // wrapped option lines return to the cell's left margin
+      const iconLeftX = labels.length ? Math.min(...labels.map((l) => l.x - 25)) : optX;
+      const optColX = Math.min(optX, qTextX, iconLeftX); // wrapped option lines return to the cell's left margin
 
       // right limit: a tall dark vertical rule (page frame) if there is one, else the page margin
       const frameX = frameColumn(R, R.dark, optX + 40, R.pageW - 2, q.y, Math.min(blockEnd, q.y + 120), 0.6);
@@ -261,8 +262,26 @@ export async function extractPaper(source, opts = {}) {
           });
           if (best >= 0 && bestGap <= 0.8 * ans.fs) take(best, band.y0, band.y1);
         }
-        for (let j = 0; j < labels.length; j++) if (!ext[j]) ext[j] = { y0: labels[j].y - 1.15 * labels[j].fs, y1: labels[j].y + 0.4 * labels[j].fs };
-        firstOptTop = ext[0].y0;
+        for (let j = 0; j < labels.length; j++) {
+  if (!ext[j]) {
+    ext[j] = {
+      y0: labels[j].y - 1.15 * labels[j].fs,
+      y1: labels[j].y + 0.4 * labels[j].fs,
+    };
+  }
+  const nextLabelY = j + 1 < labels.length ? labels[j + 1].y - 1.15 * labels[j + 1].fs : blockEnd;
+  const optTextLines = P.lines.filter(
+    (l) =>
+      l.y >= labels[j].y - 0.5 &&
+      l.y < nextLabelY &&
+      l.segs.some((sg) => sg.x2 > optColX && sg.x < rightEdge && sg.text.trim() !== 'Ans')
+  );
+  if (optTextLines.length) {
+    const lastLine = optTextLines[optTextLines.length - 1];
+    ext[j].y1 = Math.max(ext[j].y1, lastLine.y + 0.4 * lastLine.fs);
+  }
+}
+firstOptTop = ext[0].y0;
       } else flags.push('options-not-found');
 
       // ---- question ------------------------------------------------------------------------------
