@@ -513,7 +513,7 @@ select {
   border: 0;
   background: none;
   border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  /* margin-bottom: -1px; */
   color: var(--muted);
   font-weight: 600;
   cursor: pointer;
@@ -615,6 +615,9 @@ select {
   display: flex;
   flex-direction: column;
   width: 100%;
+  min-width: 0; /* Crucial when inside a display: grid parent (.modal-backdrop) */
+  max-height: min(92vh, 900px);
+  overflow: hidden; /* Keeps border-radius clean and traps overflow inside body */
   max-height: min(92vh, 900px);
   background: var(--surface);
   border: 1px solid var(--line);
@@ -653,6 +656,8 @@ select {
 .modal-body {
   padding: 0 20px 20px;
   overflow-y: auto;
+  overflow-x: auto;
+  min-width: 0;
   overscroll-behavior: contain;
   flex: 1;
 }
@@ -1424,6 +1429,12 @@ main:focus {
   display: grid;
   gap: 4px;
 }
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
 .result-count {
   color: var(--muted);
   font-size: 0.86rem;
@@ -1445,6 +1456,7 @@ main:focus {
   border: 1px solid var(--line);
   border-radius: 11px;
 }
+
 .q-row:hover {
   border-color: var(--line-strong);
 }

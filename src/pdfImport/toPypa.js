@@ -5,6 +5,37 @@
  */
 const clean = (value) => String(value ?? "").trim();
 
+const normalizeDate = (value) => {
+  const raw = clean(value);
+  if (!raw) return null;
+
+  // Already YYYY-MM-DD (or YYYY/MM/DD)
+  let match = raw.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+  if (match) {
+    const [, yyyy, mm, dd] = match;
+    const m = Number(mm);
+    const d = Number(dd);
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
+    }
+    return null;
+  }
+
+  // DD/MM/YYYY or DD-MM-YYYY (Indian exam date format)
+  match = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (match) {
+    const [, dd, mm, yyyy] = match;
+    const m = Number(mm);
+    const d = Number(dd);
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${yyyy}-${mm.padStart(2, "0")}-${dd.padStart(2, "0")}`;
+    }
+    return null;
+  }
+
+  return null;
+};
+
 const labelToIndex = (label) => {
   const value = clean(label).toUpperCase();
   if (/^[A-D]$/.test(value)) return value.charCodeAt(0) - 65;
@@ -133,8 +164,8 @@ export function toPypaQuestionBank(paper, paperId) {
     const gujFigurePaths = sameFigures
       ? [...questionImagePaths]
       : (guj?.images || [])
-          .map((image, imageIndex) => registerImage(image, `${questionKey}-guj-figure-${imageIndex + 1}`))
-          .filter(Boolean);
+        .map((image, imageIndex) => registerImage(image, `${questionKey}-guj-figure-${imageIndex + 1}`))
+        .filter(Boolean);
     const allGujImagePaths = [...new Set([...(gujSnapshotPath ? [gujSnapshotPath] : []), ...gujFigurePaths])];
     const gujOptionImagePaths = Array.from({ length: 4 }, (_, i) => {
       const option = guj?.options?.[i];
@@ -153,15 +184,15 @@ export function toPypaQuestionBank(paper, paperId) {
     const questionLang = raw.lang === "gu" || detectLang([raw.text, ...rawOptions.map((o) => o?.text)].join(" ")) === "gu" ? "gu" : "en";
     const translation = guj && questionLang !== "gu" && (clean(guj.text) || allGujImagePaths.length)
       ? {
-          question: clean(guj.text),
-          questionHtml: clean(guj.html),
-          questionImages: allGujImagePaths,
-          questionImage: allGujImagePaths[0] || null,
-          options: optionsGujText,
-          optionHtml: optionGujHtml,
-          optionImageSources: optionGujImageSources,
-          hasQuestionSnapshot: Boolean(guj.snapshot),
-        }
+        question: clean(guj.text),
+        questionHtml: clean(guj.html),
+        questionImages: allGujImagePaths,
+        questionImage: allGujImagePaths[0] || null,
+        options: optionsGujText,
+        optionHtml: optionGujHtml,
+        optionImageSources: optionGujImageSources,
+        hasQuestionSnapshot: Boolean(guj.snapshot),
+      }
       : null;
 
     const mappedCorrectIndex = labelToIndex(raw.correct);
@@ -177,7 +208,7 @@ export function toPypaQuestionBank(paper, paperId) {
       id: `${paperId}-Q${String(sequenceNumber).padStart(4, "0")}`,
       paperId,
       paperFile: clean(paper.source?.fileName),
-      date: clean(paper.meta?.testDate),
+      date: normalizeDate(paper.meta?.testDate) || clean(paper.meta?.testDate),
       shift: clean(paper.meta?.testTime),
       // PYPA requires a unique paper-local questionNumber. Keep the printed
       // number separately because response sheets can restart numbering per section.
@@ -258,7 +289,7 @@ export function toPypaQuestionBank(paper, paperId) {
 
   const paperRecord = {
     id: paperId,
-    date: clean(paper.meta?.testDate),
+    date: normalizeDate(paper.meta?.testDate) || clean(paper.meta?.testDate),
     shift: clean(paper.meta?.testTime),
     paperFile: clean(paper.source?.fileName),
     title: clean(paper.title) || clean(paper.source?.fileName) || "Imported PDF paper",

@@ -59,8 +59,8 @@ export default function QuestionViewer({ list, index, paperTitles, stats, onInde
             </button>
           </div>
           <div className="viewer-actions">
-            <button type="button" className={`btn ${question.starred ? "btn-active" : ""}`} onClick={() => onStar(question)} aria-pressed={question.starred}>
-              <Star size={15} /> {question.starred ? "Starred" : "Star"}
+            <button type="button" className={`btn icon-btn ${question.starred ? "btn-active is-on" : ""}`} onClick={() => onStar(question)} aria-pressed={question.starred}>
+               <Star size={15} />{/* {question.starred ? "" : "Star"} */}
             </button>
             <button type="button" className="btn" onClick={() => onEdit(question)}><Pencil size={15} /> Edit</button>
             <button type="button" className="btn btn-danger-quiet" onClick={() => onDelete(question)}><Trash2 size={15} /> Delete</button>
