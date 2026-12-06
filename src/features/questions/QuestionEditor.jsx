@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Modal from "../../ui/Modal.jsx";
 import { Field } from "../../ui/Primitives.jsx";
 import { useConfirm, useToast } from "../../ui/Feedback.jsx";
-import { AlertTriangle, ImageIcon, Plus, Trash2 } from "../../ui/icons.js";
+import { AlertTriangle, ImageIcon, Info, Plus, Trash2 } from "../../ui/icons.js";
 import RichTextField from "../../components/RichTextField.jsx";
 import StoredImage from "../../components/StoredImage.jsx";
 import { useLibrary } from "../../state/LibraryContext.jsx";
@@ -408,6 +408,16 @@ export default function QuestionEditor({ paperId, question = null, defaults = {}
         {submitted && errorCount > 0 && (
           <div className="callout callout-danger" role="alert">
             <AlertTriangle size={16} /> {errorCount} field{errorCount > 1 ? "s need" : " needs"} attention.
+          </div>
+        )}
+
+        {question?.translations?.gu && (
+          <div className="callout">
+            <Info size={16} />
+            <span>
+              This question also has a <strong>Gujarati</strong> version. You are editing the {question.lang === "gu" ? "Gujarati" : "English"} text; the
+              Gujarati version is kept as it is. The correct answer, subject and topic apply to both.
+            </span>
           </div>
         )}
 

@@ -10,6 +10,16 @@ import { isQuestionReady, paperTitle, questionPreview } from "../../lib/schema.j
 
 const PAGE = 40;
 
+/** [[name, count], …] of the non-empty values, sorted by name. */
+function countBy(list, pick) {
+  const counts = new Map();
+  for (const item of list) {
+    const key = pick(item);
+    if (key) counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return [...counts].sort((a, b) => a[0].localeCompare(b[0]));
+}
+
 const STATUS_OPTIONS = [
   { value: "all", label: "All questions" },
   { value: "ready", label: "Ready for exams" },
@@ -72,7 +82,7 @@ export default function QuestionBrowser({ paperId = null, initialStatus = "all",
     for (const q of base) {
       map.set(
         q.id,
-        [q.question, q.comprehension, ...(q.options || []), q.notes, q.subject, q.topic, String(q.questionNumber)]
+        [q.question, q.comprehension, ...(q.options || []), q.translations?.gu?.question, ...(q.translations?.gu?.options || []), q.notes, q.subject, q.topic, String(q.questionNumber)]
           .join(" ")
           .toLowerCase(),
       );
@@ -80,28 +90,33 @@ export default function QuestionBrowser({ paperId = null, initialStatus = "all",
     return map;
   }, [base]);
 
+  // Filters form a chain: paper → subject → topic. Each list only offers what exists in the selection above it, and a
+  // selection that disappears (e.g. its last question was deleted) quietly falls back to "all".
+  const inPaper = useMemo(() => (scope ? base.filter((q) => q.paperId === scope) : base), [base, scope]);
+  const subjectOptions = useMemo(() => countBy(inPaper, (q) => q.subject), [inPaper]);
+  const effSubject = subjectOptions.some(([name]) => name === subject) ? subject : "";
+  const topicOptions = useMemo(
+    () => countBy(effSubject ? inPaper.filter((q) => q.subject === effSubject) : [], (q) => q.topic),
+    [inPaper, effSubject],
+  );
+  const effTopic = topicOptions.some(([name]) => name === topic) ? topic : "";
+
   const filtered = useMemo(() => {
     const needle = deferredSearch.trim().toLowerCase();
     const test = STATUS_TEST[status] || STATUS_TEST.all;
     return base
       .filter((q) => {
         if (!paperId && scope && q.paperId !== scope) return false;
-        if (subject && q.subject !== subject) return false;
-        if (topic && q.topic !== topic) return false;
+        if (effSubject && q.subject !== effSubject) return false;
+        if (effTopic && q.topic !== effTopic) return false;
         if (!test(q, library.questionStats.get(q.id))) return false;
         return !needle || haystacks.get(q.id).includes(needle);
       })
       .sort((a, b) =>
         a.paperId === b.paperId ? a.questionNumber - b.questionNumber : a.paperId.localeCompare(b.paperId),
       );
-  }, [base, deferredSearch, subject, topic, status, scope, paperId, haystacks, library.questionStats]);
+  }, [base, deferredSearch, effSubject, effTopic, status, scope, paperId, haystacks, library.questionStats]);
 
-
-  const subjectOptions = useMemo(() => [...new Set(base.map((q) => q.subject).filter(Boolean))].sort(), [base]);
-  const topicOptions = useMemo(
-    () => [...new Set(base.filter((q) => !subject || q.subject === subject).map((q) => q.topic).filter(Boolean))].sort(),
-    [base, subject],
-  );
 
   const remove = async (question) => {
     const ok = await confirm({
@@ -128,7 +143,7 @@ export default function QuestionBrowser({ paperId = null, initialStatus = "all",
     }
   };
 
-  const filtersActive = Boolean(search || subject || topic || status !== "all" || (!paperId && paperFilter));
+  const filtersActive = Boolean(search || effSubject || effTopic || status !== "all" || (!paperId && paperFilter));
   const resetFilters = () => {
     setSearch("");
     setSubject("");
@@ -143,18 +158,32 @@ export default function QuestionBrowser({ paperId = null, initialStatus = "all",
       <div className="toolbar">
         <SearchInput value={search} onChange={filter(setSearch)} placeholder="Search questions, options, notes" />
         {!paperId && (
-          <select aria-label="Paper" value={paperFilter} onChange={(e) => filter(setPaperFilter)(e.target.value)}>
+          <select
+          aria-label="Paper"
+          value={paperFilter}
+          onChange={(e) => {
+            filter(setPaperFilter)(e.target.value);
+            setSubject("");                                   // subjects belong to the chosen paper
+            setTopic("");
+          }}
+        >
             <option value="">All papers</option>
             {library.paperList.map((p) => <option key={p.id} value={p.id}>{p.displayTitle}</option>)}
           </select>
         )}
-        <select aria-label="Subject" value={subject} onChange={(e) => { filter(setSubject)(e.target.value); setTopic(""); }}>
+        <select aria-label="Subject" value={effSubject} onChange={(e) => { filter(setSubject)(e.target.value); setTopic(""); }}>
           <option value="">All subjects</option>
-          {subjectOptions.map((s) => <option key={s} value={s}>{s}</option>)}
+          {subjectOptions.map(([name, n]) => <option key={name} value={name}>{name} ({n})</option>)}
         </select>
-        <select aria-label="Topic" value={topic} onChange={(e) => filter(setTopic)(e.target.value)} disabled={!topicOptions.length}>
-          <option value="">All topics</option>
-          {topicOptions.map((t) => <option key={t} value={t}>{t}</option>)}
+        <select
+          aria-label="Topic"
+          value={effTopic}
+          onChange={(e) => filter(setTopic)(e.target.value)}
+          disabled={!effSubject || !topicOptions.length}
+          title={!effSubject ? "Choose a subject to filter by topic" : undefined}
+        >
+          <option value="">{effSubject ? "All topics" : "Topics (pick a subject)"}</option>
+          {topicOptions.map(([name, n]) => <option key={name} value={name}>{name} ({n})</option>)}
         </select>
         <select aria-label="Status" value={status} onChange={(e) => filter(setStatus)(e.target.value)}>
           {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -245,7 +274,7 @@ export default function QuestionBrowser({ paperId = null, initialStatus = "all",
           key={editor.question?.id || "new"}
           paperId={editor.question?.paperId || paperId}
           question={editor.question}
-          defaults={{ subject, topic }}
+          defaults={{ subject: effSubject, topic: effTopic }}
           onClose={() => setEditor(null)}
         />
       )}

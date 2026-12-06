@@ -21,7 +21,7 @@ const PaperImport = lazy(() => import("../../pdfImport/PaperImport.jsx"));
 
 const METHODS = [
   { id: "sheet", label: "Response sheet", hint: "Digialm / TCS iON link or saved HTML", icon: Link2 },
-  { id: "pdf", label: "PDF", hint: "Candidate response PDF", icon: FileText },
+  { id: "pdf", label: "PDF", hint: "Response sheet or bilingual answer key", icon: FileText },
   { id: "backup", label: "Backup file", hint: "PYPA backup (.zip) or questions JSON", icon: FileJson },
   { id: "manual", label: "Create manually", hint: "Start empty and add questions", icon: Pencil },
 ];

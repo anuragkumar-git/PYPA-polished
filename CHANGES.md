@@ -1,3 +1,49 @@
+# Release 1.1 — answer keys, rich formatting, bilingual exams
+
+## PDF extraction (response sheets **and** answer keys)
+
+- **Underline, bold, italic, superscript and subscript are now extracted** and stored as sanitised HTML (`questionHtml`, `optionHtml`). 
+  - *Underline*: thin filled or stroked bars under the baseline are mapped onto the characters they cover (a table border under a line is not mistaken for one; a continuous underline stays one `<u>` even across words and wrapped lines).
+  - *Bold / italic*: read from the PDF's own font descriptors (`/FontWeight`, `/ItalicAngle`) — necessary because Chrome writes bold as a Type 3 font still named “Roboto-Regular” — and from the font name otherwise. Bold only counts as emphasis when it differs from the block's own weight (a response sheet prints the whole question bold; an answer key prints it regular), so only the odd word is marked.
+  - *Superscript / subscript*: previously the superscript glyph was **dropped** from options (`112 cm²` became `112 cm`, `x² − 15x` became `x − 15x`) and subscripts were never handled. They are now detected at page level (smaller run, raised/lowered against a left neighbour) and snapped to the host baseline, so every later stage keeps them.
+- **Response-sheet Gujarati text is now exact** (no snapshot fallback). The exact-text reader only looked at the page's own content stream; Chrome puts the text of response sheets inside *form XObjects* (and `/Contents` as an indirect array). The reader now follows `Do` into forms in the same order pdf.js flattens them.
+- Response sheets are named after the exam (“GSSSB CBRT Adv 378 CCE 2026 · 18/09/2026 · 9:00 AM – 11:00 AM”) instead of just date and time.
+- The review step of the PDF importer shows the formatting it extracted.
+
+## Answer-key import (new, from your `answerKey-importv5`)
+
+- **Add paper → PDF → Answer key**: English + Gujarati questions and options, answer key, sections, passages.
+- The Gujarati printing is stored as `translations.gu` on the English question (same field names, so the one shared renderer shows it). Questions that are themselves Gujarati get `lang: "gu"`. Backups made by the prototype (`question_guj_text`, `options_guj_text`, …) are upgraded on import.
+- Papers show an **EN + ગુજરાતી** chip; image references inside translations are tracked by backup/export and image clean-up.
+
+## Bilingual exams
+
+- **Exam setup**: a *Language* card (default question language) appears only when the paper has translations; the choice can be remembered per paper.
+- **During the exam / review**: an **English | ગુજરાતી** switch in the header (only for bilingual papers). Answers, marks and timers are unaffected; a question without a translation simply stays in its own language.
+- **Question bank viewer**: English / ગુજરાતી / Both. Search also covers Gujarati text.
+- The editor keeps the Gujarati version untouched when you edit a question (and says so).
+
+## Question bank & exam review
+
+- **Filter chain**: *paper → subject → topic*. Subjects list only what the selected paper contains, topics only what the selected subject contains (both with counts); changing the paper resets subject/topic; a selection that disappears falls back to “all”.
+- **★ Star while reviewing an exam**: a *Star question* button in review mode (same bookmark as the question bank); starred questions show up under *Starred*.
+
+## Removed / replaced in this release
+
+| Removed | Why | Replaced by |
+|---|---|---|
+| Flat prototype fields `question_guj_text`, `options_guj_text`, `question_guj_images`, `hasGujarati`, … | Ad-hoc, duplicated every field | `translations.gu` (read-compatible: old data is upgraded on import) |
+| Superscript glyphs being filtered out of option text; the old per-line `sup` guess | Lost content | Page-level script detection (`markScripts`) |
+| Snapshot fallback for Gujarati response sheets | Text was garbled because the exact-text reader never reached the form XObjects | Exact text (snapshots remain only when exact text really is unavailable) |
+| Unused import `fixIndicVisualOrder` in `extractPaper.js`, commented-out dead block in `toPypa.js` | Dead code | — |
+
+## Known limits
+
+- Formatting is not kept for the *stem* of questions that have a shared passage (the passage is cut out by text), and the Gujarati version cannot be edited in the question editor yet.
+- Bold is only recognised when the PDF declares it (descriptor or font name); a faux-bold simulated by stroking glyph outlines in a font that says “regular” cannot be told apart.
+
+---
+
 # What changed in this release
 
 ## UI / UX rebuilt

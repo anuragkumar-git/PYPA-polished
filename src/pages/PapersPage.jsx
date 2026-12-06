@@ -13,6 +13,7 @@ import { formatClock, formatExamDate, percent, pluralize } from "../lib/format.j
 export const PAPER_SOURCE_LABEL = {
   "tcs-response-sheet": "Response sheet",
   "pdf-response-sheet": "PDF",
+  "pdf-answer-key": "Answer key",
   manual: "Manual",
   "legacy-json": "Imported",
 };
@@ -116,6 +117,7 @@ function PaperCard({ paper, actions, onAttempt }) {
 
       <div className="chip-row">
         <Chip>{PAPER_SOURCE_LABEL[paper.importType] || "Paper"}</Chip>
+        {paper.bilingual && <Chip tone="brand" title="Questions are available in English and Gujarati">EN + ગુજરાતી</Chip>}
         {paper.sections.slice(0, 3).map((s) => <Chip key={s.name}>{s.name} · {s.count}</Chip>)}
         {paper.sections.length > 3 && <Chip>+{paper.sections.length - 3} more</Chip>}
       </div>

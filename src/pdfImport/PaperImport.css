@@ -44,6 +44,7 @@
   margin: 12px 0;
 }
 .pi-chip {
+  align-items: center;
   border: 1px solid var(--pi-line);
   border-radius: 99px;
   padding: 3px 10px;
@@ -52,6 +53,10 @@
 .pi-chip.warn {
   border-color: var(--pi-warn);
   color: var(--pi-warn);
+}
+.pi-title-label{
+  font-size: 1.15rem;
+  margin-bottom: 4px;
 }
 .pi-title {
   width: 100%;
@@ -162,3 +167,6 @@
 .pi-passage .pi-text {
   margin-top: 4px;
 }
+.pi-guj { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--pi-line, #c9c9c9); }
+.pi-guj > small { display: block; opacity: 0.7; margin-bottom: 4px; }
+.pi-guj-opt { margin: 2px 0; }

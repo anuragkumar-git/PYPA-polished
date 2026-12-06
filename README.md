@@ -8,10 +8,10 @@ server holding your data.
 
 | Area | |
 |---|---|
-| **Papers** | One place for your library. **Add paper** brings papers in from a Digialm/TCS iON response-sheet link, a saved response-sheet HTML file, a response PDF, a PYPA backup / legacy questions file, or by creating one manually. |
+| **Papers** | One place for your library. **Add paper** brings papers in from a Digialm/TCS iON response-sheet link, a saved response-sheet HTML file, a response-sheet PDF, a **bilingual answer-key PDF**, a PYPA backup / legacy questions file, or by creating one manually. |
 | **Paper page** | Questions, exam history and details for one paper. Full CRUD on the paper and on each question. |
-| **Question bank** | All questions across papers; filter by subject, topic, status (ready / needs review / starred / never attempted / last attempt wrong). Questions are drawn with the same renderer the exam uses. |
-| **Exam simulation** | Overall or per-section timers, section navigation rules, marking scheme, palette, mark-for-review, auto-submit, resume after closing the tab, and a full review mode. |
+| **Question bank** | All questions across papers. Filters are a chain — **paper → subject → topic** (each list only offers what exists above it, with counts) — plus status (ready / needs review / starred / never attempted / last attempt wrong). Questions are drawn with the same renderer the exam uses; bilingual questions have an English / ગુજરાતી / Both switch. |
+| **Exam simulation** | Overall or per-section timers, section navigation rules, marking scheme, palette, mark-for-review, auto-submit, resume after closing the tab, and a full review mode (where questions can be ★ starred). Bilingual papers get a default-language choice in setup and an English ⇄ ગુજરાતી switch during the exam. |
 | **Subjects & topics** | Create, rename (merges duplicates) and delete; every question is updated. |
 | **Analytics** | Score trend, subject/topic accuracy, time per question, attempt history, review any past attempt. |
 | **Backup & data** | Versioned backup bundle (papers, questions, images, subjects, exam history), restore, storage info, reset. |
@@ -71,7 +71,12 @@ options[4]          text (or an image path for image-only options)
 optionHtml[4]       rich html (optional)  optionImageSources[4]   one image per option
 correctAnswerIndex  0..3                  notes   explanation     starred   bookmark
 practiceReady / visualReviewNeeded / reviewReasons[]     exam eligibility (kept for backward compatibility)
+lang                "en" | "gu"  language of the fields above
+translations.gu     { question, questionHtml, questionImages[], options[4], optionHtml[4], optionImageSources[4] }
+                    the Gujarati printing of an English question (answer-key imports); same field names, so the renderer is reused
 ```
+
+Rich text: `questionHtml` / `optionHtml` / `comprehensionHtml` hold only `b i u sup sub br` (and lists/tables), sanitised on every import.
 
 Backup bundle: `manifest.json` (`format: "pypa-bundle"`, `version: 5`) + `data/*.json` + `blobs/<paper>/<image path>`.
 Older `questions.json` arrays / ZIPs are still accepted on import.

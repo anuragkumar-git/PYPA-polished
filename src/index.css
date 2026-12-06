@@ -1912,6 +1912,36 @@ main:focus {
   margin-top: 4px;
 }
 
+/* bilingual questions */
+.lang-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+.lang-both {
+  display: grid;
+  gap: 22px;
+}
+.lang-both > section + section {
+  padding-top: 18px;
+  border-top: 1px dashed var(--line-strong);
+}
+.lang-label {
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.rich u {
+  text-underline-offset: 2px;
+}
+.ex-header-right .segmented button {
+  padding: 5px 11px;
+}
+
 /* 10 — exam --------------------------------------------------------------- */
 .exam-overlay {
   position: fixed;

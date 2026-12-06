@@ -19,6 +19,7 @@ import {
 } from "../db.js";
 import { invalidateImages } from "../lib/imageStore.js";
 import { isQuestionReady, paperTitle, sortByNumber, summariseQuestions } from "../lib/schema.js";
+import { isBilingual, paperLanguages } from "../lib/language.js";
 
 const LibraryContext = createContext(null);
 
@@ -82,7 +83,7 @@ export function LibraryProvider({ children, onMigrated }) {
           const questions = questionsByPaper.get(paper.id) || [];
           const summary = summariseQuestions(questions);
           const attempts = data.paperStats.get(paper.id) || { attempts: 0, best: null, last: null };
-          return { ...paper, displayTitle: paperTitle(paper), ...summary, attemptStats: attempts };
+          return { ...paper, displayTitle: paperTitle(paper), ...summary, languages: paperLanguages(questions), bilingual: isBilingual(questions), attemptStats: attempts };
         })
         .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))),
     [data.papers, questionsByPaper, data.paperStats],

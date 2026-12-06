@@ -7,18 +7,33 @@ import {
   Clock3,
   Flag,
   Play,
+  Star,
   X,
 } from "../../ui/icons.js";
 import Modal from "../../ui/Modal.jsx";
 import { Field, Segmented } from "../../ui/Primitives.jsx";
 import { useConfirm } from "../../ui/Feedback.jsx";
-import { Explanation, OptionList, QuestionStem } from "../../components/QuestionView.jsx";
+import {
+  Explanation,
+  OptionList,
+  QuestionStem,
+} from "../../components/QuestionView.jsx";
 import { saveExamAttempt } from "../../db.js";
 import { pinPaperImages } from "../../lib/imageStore.js";
 import { LABELS } from "../../lib/constants.js";
+import {
+  LANGUAGES,
+  isBilingual,
+  localizeQuestion,
+  paperLanguages,
+} from "../../lib/language.js";
 import { formatClock, formatDateTime, formatMarks } from "../../lib/format.js";
 import { isQuestionReady, paperTitle, sortByNumber } from "../../lib/schema.js";
-import { clearActiveExam, persistActiveExam, readActiveExam } from "./examStorage.js";
+import {
+  clearActiveExam,
+  persistActiveExam,
+  readActiveExam,
+} from "./examStorage.js";
 
 function asMinutes(value) {
   const n = Number(value);
@@ -111,12 +126,14 @@ export default function ExamExperience({
   resume = false,
   onSavePaperSettings,
   onFixQuestions,
+  onToggleStar,
   reviewAttempt = null,
   onClose,
 }) {
   const confirmDialog = useConfirm();
   const paperIds = useMemo(
-    () => [...new Set(questions.map((q) => q.paperId))].sort((a, b) =>
+    () =>
+      [...new Set(questions.map((q) => q.paperId))].sort((a, b) =>
         paperTitle(papers.find((p) => p.id === a) || { id: a }).localeCompare(
           paperTitle(papers.find((p) => p.id === b) || { id: b }),
         ),
@@ -126,12 +143,25 @@ export default function ExamExperience({
   const [paperId, setPaperId] = useState(initialPaperId || paperIds[0] || "");
   const selectedPaper = papers.find((p) => p.id === paperId) || {};
   const paperQuestions = useMemo(
-    () => sortByNumber(questions.filter((q) => q.paperId === paperId && isQuestionReady(q))),
+    () =>
+      sortByNumber(
+        questions.filter((q) => q.paperId === paperId && isQuestionReady(q)),
+      ),
     [questions, paperId],
   );
   const excludedCount = useMemo(
-    () => questions.filter((q) => q.paperId === paperId).length - paperQuestions.length,
+    () =>
+      questions.filter((q) => q.paperId === paperId).length -
+      paperQuestions.length,
     [questions, paperId, paperQuestions],
+  );
+  const paperBilingual = useMemo(
+    () => isBilingual(paperQuestions),
+    [paperQuestions],
+  );
+  const paperLangs = useMemo(
+    () => paperLanguages(paperQuestions),
+    [paperQuestions],
   );
   const savedSettings = selectedPaper.examSettings || {};
   const [navigation, setNavigation] = useState(
@@ -142,9 +172,14 @@ export default function ExamExperience({
   const [overallMinutes, setOverallMinutes] = useState(
     asMinutes(savedSettings.overallDurationMinutes),
   );
-  const [positive, setPositive] = useState(savedSettings.positiveMarks ?? selectedPaper.positiveMarks ?? 1);
-  const [negative, setNegative] = useState(savedSettings.negativeMarks ?? selectedPaper.negativeMarks ?? 0.25);
+  const [positive, setPositive] = useState(
+    savedSettings.positiveMarks ?? selectedPaper.positiveMarks ?? 1,
+  );
+  const [negative, setNegative] = useState(
+    savedSettings.negativeMarks ?? selectedPaper.negativeMarks ?? 0.25,
+  );
   const [saveDefaults, setSaveDefaults] = useState(false);
+  const [language, setLanguage] = useState(savedSettings.language || "en");
   const [sections, setSections] = useState(() =>
     makeSections(paperQuestions, savedSettings.sections),
   );
@@ -237,7 +272,9 @@ export default function ExamExperience({
       } else {
         // Some questions were deleted since the exam started; it cannot be rebuilt faithfully.
         clearActiveExam();
-        setSetupError("The saved exam could not be resumed because some of its questions no longer exist.");
+        setSetupError(
+          "The saved exam could not be resumed because some of its questions no longer exist.",
+        );
       }
     }
   }, []);
@@ -354,17 +391,22 @@ export default function ExamExperience({
         : savedSettings.sectionNavigation || "free",
     );
     setOverallMinutes(asMinutes(savedSettings.overallDurationMinutes));
-    setPositive(savedSettings.positiveMarks ?? selectedPaper.positiveMarks ?? 1);
-    setNegative(savedSettings.negativeMarks ?? selectedPaper.negativeMarks ?? 0.25);
+    setPositive(
+      savedSettings.positiveMarks ?? selectedPaper.positiveMarks ?? 1,
+    );
+    setNegative(
+      savedSettings.negativeMarks ?? selectedPaper.negativeMarks ?? 0.25,
+    );
     setSections(makeSections(paperQuestions, savedSettings.sections));
     setSaveDefaults(false);
+    setLanguage(savedSettings.language || "en");
     setSetupError("");
     setTimingMode(
       savedSettings.sections?.some((s) => asMinutes(s.durationMinutes) !== "")
-      ? "sectional"
-      : savedSettings.overallDurationMinutes
-        ? "overall"
-        : "none",
+        ? "sectional"
+        : savedSettings.overallDurationMinutes
+          ? "overall"
+          : "none",
     );
   }, [paperId]); // intentionally reset setup when paper changes
 
@@ -684,7 +726,9 @@ export default function ExamExperience({
       sections.every((section) => asMinutes(section.durationMinutes) !== "");
 
     if (timingMode === "sectional" && !hasAllSectionTimes) {
-      setSetupError("Enter a time limit for every section, or choose another timer type.");
+      setSetupError(
+        "Enter a time limit for every section, or choose another timer type.",
+      );
       return;
     }
     if (timingMode === "overall" && !overallMinutes) {
@@ -758,6 +802,7 @@ export default function ExamExperience({
             : overallMinutes || null,
           positiveMarks,
           negativeMarks,
+          language: paperBilingual ? language : null,
           sections: sections.map(({ name, durationMinutes }) => ({
             name,
             durationMinutes: durationMinutes || null,
@@ -793,6 +838,8 @@ export default function ExamExperience({
       id: `exam-${start}-${Math.random().toString(36).slice(2, 8)}`,
       paperId,
       status: "running",
+      language:
+        paperBilingual && paperLangs.includes(language) ? language : "en",
       startedAt: start,
       submittedAt: null,
       questions: paperQuestions,
@@ -1004,14 +1051,19 @@ export default function ExamExperience({
 
   function startReviewFromResult() {
     setReviewOrigin("result");
-    setExam((prev) => ({ ...prev, status: "review", currentQuestionId: prev.questions[0].id }));
+    setExam((prev) => ({
+      ...prev,
+      status: "review",
+      currentQuestionId: prev.questions[0].id,
+    }));
   }
 
   function changeTimingMode(mode) {
     setTimingMode(mode);
     setSetupError("");
     if (mode !== "overall") setOverallMinutes("");
-    if (mode !== "sectional") setSections((prev) => prev.map((s) => ({ ...s, durationMinutes: "" })));
+    if (mode !== "sectional")
+      setSections((prev) => prev.map((s) => ({ ...s, durationMinutes: "" })));
   }
   const result = useMemo(() => {
     if (!exam || exam.status !== "submitted") return null;
@@ -1036,28 +1088,60 @@ export default function ExamExperience({
     };
   }, [exam]);
 
+  const liveQuestions = useMemo(
+    () => new Map(questions.map((q) => [q.id, q])),
+    [questions],
+  );
   const reviewScore = exam
     ? exam.questions.reduce((total, q) => {
         const a = exam.answers[q.id];
         if (!Number.isInteger(a?.answerIndex)) return total;
-        return total + (a.answerIndex === q.correctAnswerIndex ? exam.config.positiveMarks : -exam.config.negativeMarks);
+        return (
+          total +
+          (a.answerIndex === q.correctAnswerIndex
+            ? exam.config.positiveMarks
+            : -exam.config.negativeMarks)
+        );
       }, 0)
     : 0;
 
   const paperLabel = exam
     ? paperTitle(papers.find((p) => p.id === exam.paperId)) || exam.paperId
     : paperTitle(selectedPaper) || "Exam setup";
-  const answeredCount = exam ? Object.values(exam.answers).filter((a) => Number.isInteger(a.answerIndex)).length : 0;
-  const markedCount = exam ? Object.values(exam.answers).filter((a) => a.marked).length : 0;
-  const notVisitedCount = exam ? Object.values(exam.answers).filter((a) => !a.visited).length : 0;
-  const currentAnswer = currentQuestion ? exam.answers[currentQuestion.id] || {} : {};
-  const controlsLocked = Boolean(currentSection?.locked || currentSectionExpired);
+  const answeredCount = exam
+    ? Object.values(exam.answers).filter((a) => Number.isInteger(a.answerIndex))
+        .length
+    : 0;
+  const markedCount = exam
+    ? Object.values(exam.answers).filter((a) => a.marked).length
+    : 0;
+  const notVisitedCount = exam
+    ? Object.values(exam.answers).filter((a) => !a.visited).length
+    : 0;
+  const currentAnswer = currentQuestion
+    ? exam.answers[currentQuestion.id] || {}
+    : {};
+  // Bilingual papers: the question is shown in the exam's current language (switchable while it runs)
+  const examLang = exam?.language || "en";
+  const examBilingual = Boolean(exam && isBilingual(exam.questions));
+  const displayQuestion = currentQuestion
+    ? localizeQuestion(currentQuestion, examLang)
+    : null;
+  const currentStarred = currentQuestion
+    ? Boolean(liveQuestions.get(currentQuestion.id)?.starred)
+    : false;
+  const changeLanguage = (code) =>
+    setExam((prev) => (prev ? { ...prev, language: code } : prev));
+  const controlsLocked = Boolean(
+    currentSection?.locked || currentSectionExpired,
+  );
   const timerValue = reviewMode
     ? null
     : sectionalTiming
       ? sectionRemaining
       : overallRemaining;
-  const timerUrgent = timerValue !== null && timerValue < (sectionalTiming ? 120 : 300);
+  const timerUrgent =
+    timerValue !== null && timerValue < (sectionalTiming ? 120 : 300);
 
   const requestExit = async () => {
     if (exam?.status === "running") {
@@ -1081,10 +1165,65 @@ export default function ExamExperience({
   };
 
   const palette = exam && (
-    <aside className={`ex-palette ${paletteOpen ? "is-open" : ""}`} aria-label="Question palette">
+    <aside
+      className={`ex-palette ${paletteOpen ? "is-open" : ""}`}
+      aria-label="Question palette"
+    >
+      {!reviewMode && (
+        <p className="ex-palette-summary">
+          <strong>{answeredCount}</strong> answered ·{" "}
+          <strong>{markedCount}</strong> marked ·{" "}
+          <strong>{notVisitedCount}</strong> not visited
+        </p>
+      )}
+      <ul className="ex-legend">
+        {reviewMode ? (
+          <>
+            <li>
+              <i className="pal pal-right" /> Correct
+            </li>
+            <li>
+              <i className="pal pal-wrong" /> Incorrect
+            </li>
+            <li>
+              <i className="pal pal-skipped" /> Unanswered
+            </li>
+            <li>
+              <i className="pal pal-review-marked" /> Marked
+            </li>
+          </>
+        ) : (
+          <>
+            <li>
+              <i className="pal is-current" /> Current
+            </li>
+            <li>
+              <i className="pal pal-not-visited" /> Not visited
+            </li>
+            <li>
+              <i className="pal pal-answered" /> Answered
+            </li>
+            <li>
+              <i className="pal pal-not-answered" /> Not answered
+            </li>
+            <li>
+              <i className="pal pal-marked" /> Marked
+            </li>
+            <li>
+              <i className="pal pal-answered-marked" /> Answered &amp; marked
+            </li>
+          </>
+        )}
+      </ul>
+
       <div className="ex-palette-head">
         <h3>Question palette</h3>
-        <button type="button" className="icon-btn ex-palette-close" onClick={() => setPaletteOpen(false)} aria-label="Close palette">
+        <button
+          type="button"
+          className="icon-btn ex-palette-close"
+          onClick={() => setPaletteOpen(false)}
+          aria-label="Close palette"
+        >
           <X size={18} />
         </button>
       </div>
@@ -1097,7 +1236,8 @@ export default function ExamExperience({
             reviewMode ||
             (sectionalTiming
               ? targetSectionIndex === currentSectionIndex
-              : exam.config.sectionNavigation === "free" || Math.abs(targetSectionIndex - currentSectionIndex) <= 1);
+              : exam.config.sectionNavigation === "free" ||
+                Math.abs(targetSectionIndex - currentSectionIndex) <= 1);
           const review = reviewMode
             ? !Number.isInteger(exam.answers[q.id]?.answerIndex)
               ? "pal-skipped"
@@ -1125,52 +1265,63 @@ export default function ExamExperience({
           );
         })}
       </div>
-      <ul className="ex-legend">
-        {reviewMode ? (
-          <>
-            <li><i className="pal pal-right" /> Correct</li>
-            <li><i className="pal pal-wrong" /> Incorrect</li>
-            <li><i className="pal pal-skipped" /> Unanswered</li>
-            <li><i className="pal pal-review-marked" /> Marked</li>
-          </>
-        ) : (
-          <>
-            <li><i className="pal is-current" /> Current</li>
-            <li><i className="pal pal-not-visited" /> Not visited</li>
-            <li><i className="pal pal-answered" /> Answered</li>
-            <li><i className="pal pal-not-answered" /> Not answered</li>
-            <li><i className="pal pal-marked" /> Marked</li>
-            <li><i className="pal pal-answered-marked" /> Answered &amp; marked</li>
-          </>
-        )}
-      </ul>
-      {!reviewMode && (
-        <p className="ex-palette-summary">
-          <strong>{answeredCount}</strong> answered · <strong>{markedCount}</strong> marked ·{" "}
-          <strong>{notVisitedCount}</strong> not visited
-        </p>
-      )}
     </aside>
   );
 
   return (
-    <div className="exam-overlay" role="dialog" aria-modal="true" aria-label="Exam simulation">
+    <div
+      className="exam-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Exam simulation"
+    >
       <div className="exam-shell">
         <header className="ex-header">
           <div className="ex-title">
-            <span className="ex-badge">{reviewMode ? "Review" : exam?.status === "submitted" ? "Result" : exam ? "Exam" : "Setup"}</span>
+            <span className="ex-badge">
+              {reviewMode
+                ? "Review"
+                : exam?.status === "submitted"
+                  ? "Result"
+                  : exam
+                    ? "Exam"
+                    : "Setup"}
+            </span>
             <h2 title={paperLabel}>{paperLabel}</h2>
           </div>
           <div className="ex-header-right">
             {exam && (exam.status === "running" || reviewMode) && (
               <>
+                {examBilingual && (
+                  <Segmented
+                    label="Question language"
+                    value={examLang}
+                    onChange={changeLanguage}
+                    options={["en", "gu"].map((code) => ({
+                      value: code,
+                      label: LANGUAGES[code].native,
+                    }))}
+                  />
+                )}
                 {!reviewMode && (
-                  <div className={`ex-timer ${timerUrgent ? "is-urgent" : ""}`} role="timer" aria-label="Time remaining">
+                  <div
+                    className={`ex-timer ${timerUrgent ? "is-urgent" : ""}`}
+                    role="timer"
+                    aria-label="Time remaining"
+                  >
                     <Clock3 size={16} />
-                    <strong>{timerValue === null ? "No limit" : formatClock(timerValue)}</strong>
+                    <strong>
+                      {timerValue === null
+                        ? "No limit"
+                        : formatClock(timerValue)}
+                    </strong>
                   </div>
                 )}
-                <button type="button" className="btn ex-palette-toggle" onClick={() => setPaletteOpen(true)}>
+                <button
+                  type="button"
+                  className="btn ex-palette-toggle"
+                  onClick={() => setPaletteOpen(true)}
+                >
                   Palette
                 </button>
               </>
@@ -1179,7 +1330,9 @@ export default function ExamExperience({
               <button
                 type="button"
                 className="btn btn-quiet"
-                onClick={reviewMode ? leaveReview : exam ? requestExit : onClose}
+                onClick={
+                  reviewMode ? leaveReview : exam ? requestExit : onClose
+                }
                 aria-label={exam && !reviewMode ? "Exit exam" : "Close"}
               >
                 <X size={16} /> {exam && !reviewMode ? "Exit" : "Close"}
@@ -1195,9 +1348,15 @@ export default function ExamExperience({
                 <h3>Paper</h3>
                 <Field label="Choose a paper">
                   {(id) => (
-                    <select id={id} value={paperId} onChange={(e) => setPaperId(e.target.value)}>
+                    <select
+                      id={id}
+                      value={paperId}
+                      onChange={(e) => setPaperId(e.target.value)}
+                    >
                       {paperIds.map((id2) => (
-                        <option key={id2} value={id2}>{paperTitle(papers.find((p) => p.id === id2)) || id2}</option>
+                        <option key={id2} value={id2}>
+                          {paperTitle(papers.find((p) => p.id === id2)) || id2}
+                        </option>
                       ))}
                     </select>
                   )}
@@ -1206,14 +1365,42 @@ export default function ExamExperience({
                   <div className="callout callout-warn">
                     <AlertTriangle size={16} />
                     <div>
-                      {excludedCount} question{excludedCount === 1 ? " is" : "s are"} left out because {excludedCount === 1 ? "it needs" : "they need"} review.{" "}
+                      {excludedCount} question
+                      {excludedCount === 1 ? " is" : "s are"} left out because{" "}
+                      {excludedCount === 1 ? "it needs" : "they need"} review.{" "}
                       {onFixQuestions && (
-                        <button type="button" className="link-btn" onClick={() => onFixQuestions(paperId)}>Review them</button>
+                        <button
+                          type="button"
+                          className="link-btn"
+                          onClick={() => onFixQuestions(paperId)}
+                        >
+                          Review them
+                        </button>
                       )}
                     </div>
                   </div>
                 )}
               </div>
+
+              {paperBilingual && (
+                <div className="ex-card">
+                  <h3>Language</h3>
+                  <Segmented
+                    label="Default question language"
+                    value={language}
+                    onChange={setLanguage}
+                    options={paperLangs.map((code) => ({
+                      value: code,
+                      label: LANGUAGES[code].native,
+                    }))}
+                  />
+                  <p className="muted small">
+                    This paper is available in{" "}
+                    {paperLangs.map((c) => LANGUAGES[c].label).join(" and ")}.
+                    You can switch language at any time during the exam.
+                  </p>
+                </div>
+              )}
 
               <div className="ex-card">
                 <h3>Timing</h3>
@@ -1228,33 +1415,67 @@ export default function ExamExperience({
                   ]}
                 />
                 {timingMode === "overall" && (
-                  <Field label="Total duration (minutes)" hint="The exam is submitted automatically when time runs out.">
+                  <Field
+                    label="Total duration (minutes)"
+                    hint="The exam is submitted automatically when time runs out."
+                  >
                     {(id) => (
-                      <input id={id} type="number" min="1" max="1440" inputMode="numeric" value={overallMinutes}
-                        onChange={(e) => setOverallMinutes(asMinutes(e.target.value))} />
+                      <input
+                        id={id}
+                        type="number"
+                        min="1"
+                        max="1440"
+                        inputMode="numeric"
+                        value={overallMinutes}
+                        onChange={(e) =>
+                          setOverallMinutes(asMinutes(e.target.value))
+                        }
+                      />
                     )}
                   </Field>
                 )}
                 {timingMode === "sectional" && (
                   <>
                     <p className="muted small">
-                      Sections run one after another and lock when their time ends. You cannot go back to a finished section.
-                      {setupHasAllSectionTimes && <> Total: <strong>{setupSectionTotalMinutes} min</strong>.</>}
+                      Sections run one after another and lock when their time
+                      ends. You cannot go back to a finished section.
+                      {setupHasAllSectionTimes && (
+                        <>
+                          {" "}
+                          Total: <strong>{setupSectionTotalMinutes} min</strong>
+                          .
+                        </>
+                      )}
                     </p>
                     <div className="ex-sections">
                       {sections.map((section, index) => (
                         <div className="ex-section-row" key={section.name}>
                           <div>
                             <strong>{section.name}</strong>
-                            <small>{section.questionIds.length} questions</small>
+                            <small>
+                              {section.questionIds.length} questions
+                            </small>
                           </div>
                           <input
-                            type="number" min="1" max="1440" inputMode="numeric" placeholder="Minutes"
+                            type="number"
+                            min="1"
+                            max="1440"
+                            inputMode="numeric"
+                            placeholder="Minutes"
                             aria-label={`${section.name} time limit in minutes`}
                             value={section.durationMinutes}
                             onChange={(e) =>
                               setSections((prev) =>
-                                prev.map((s, i) => (i === index ? { ...s, durationMinutes: asMinutes(e.target.value) } : s)),
+                                prev.map((s, i) =>
+                                  i === index
+                                    ? {
+                                        ...s,
+                                        durationMinutes: asMinutes(
+                                          e.target.value,
+                                        ),
+                                      }
+                                    : s,
+                                ),
                               )
                             }
                           />
@@ -1266,9 +1487,15 @@ export default function ExamExperience({
                 {timingMode !== "sectional" && sections.length > 1 && (
                   <Field label="Moving between sections">
                     {(id) => (
-                      <select id={id} value={navigation} onChange={(e) => setNavigation(e.target.value)}>
+                      <select
+                        id={id}
+                        value={navigation}
+                        onChange={(e) => setNavigation(e.target.value)}
+                      >
                         <option value="free">Free — jump to any section</option>
-                        <option value="sequential">Adjacent sections only</option>
+                        <option value="sequential">
+                          Adjacent sections only
+                        </option>
                       </select>
                     )}
                   </Field>
@@ -1279,15 +1506,36 @@ export default function ExamExperience({
                 <h3>Marking</h3>
                 <div className="form-row">
                   <Field label="Marks for a correct answer">
-                    {(id) => <input id={id} type="number" min="0" step="any" inputMode="decimal" value={positive} onChange={(e) => setPositive(e.target.value)} />}
+                    {(id) => (
+                      <input
+                        id={id}
+                        type="number"
+                        min="0"
+                        step="any"
+                        inputMode="decimal"
+                        value={positive}
+                        onChange={(e) => setPositive(e.target.value)}
+                      />
+                    )}
                   </Field>
                   <Field label="Penalty for a wrong answer">
-                    {(id) => <input id={id} type="number" min="0" step="any" inputMode="decimal" value={negative} onChange={(e) => setNegative(e.target.value)} />}
+                    {(id) => (
+                      <input
+                        id={id}
+                        type="number"
+                        min="0"
+                        step="any"
+                        inputMode="decimal"
+                        value={negative}
+                        onChange={(e) => setNegative(e.target.value)}
+                      />
+                    )}
                   </Field>
                 </div>
                 {selectedPaper.positiveMarks != null && (
                   <p className="muted small">
-                    The source paper used +{selectedPaper.positiveMarks} / −{selectedPaper.negativeMarks ?? 0}.
+                    The source paper used +{selectedPaper.positiveMarks} / −
+                    {selectedPaper.negativeMarks ?? 0}.
                   </p>
                 )}
               </div>
@@ -1297,8 +1545,14 @@ export default function ExamExperience({
               <div className="ex-card ex-summary">
                 <h3>Your exam</h3>
                 <dl>
-                  <div><dt>Questions</dt><dd>{paperQuestions.length}</dd></div>
-                  <div><dt>Sections</dt><dd>{sections.length || "—"}</dd></div>
+                  <div>
+                    <dt>Questions</dt>
+                    <dd>{paperQuestions.length}</dd>
+                  </div>
+                  <div>
+                    <dt>Sections</dt>
+                    <dd>{sections.length || "—"}</dd>
+                  </div>
                   <div>
                     <dt>Time</dt>
                     <dd>
@@ -1309,25 +1563,61 @@ export default function ExamExperience({
                           : "Untimed"}
                     </dd>
                   </div>
-                  <div><dt>Marking</dt><dd>+{positive || 0} / −{negative || 0}</dd></div>
-                  <div><dt>Maximum</dt><dd>{formatMarks((Number(positive) || 0) * paperQuestions.length)}</dd></div>
+                  <div>
+                    <dt>Marking</dt>
+                    <dd>
+                      +{positive || 0} / −{negative || 0}
+                    </dd>
+                  </div>
+                  {paperBilingual && (
+                    <div>
+                      <dt>Language</dt>
+                      <dd>{LANGUAGES[language]?.native}</dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt>Maximum</dt>
+                    <dd>
+                      {formatMarks(
+                        (Number(positive) || 0) * paperQuestions.length,
+                      )}
+                    </dd>
+                  </div>
                 </dl>
                 <label className="check-row">
-                  <input type="checkbox" checked={saveDefaults} onChange={(e) => setSaveDefaults(e.target.checked)} />
+                  <input
+                    type="checkbox"
+                    checked={saveDefaults}
+                    onChange={(e) => setSaveDefaults(e.target.checked)}
+                  />
                   <span>Remember these settings for this paper</span>
                 </label>
                 {setupError && (
-                  <p className="field-error" role="alert"><AlertTriangle size={14} /> {setupError}</p>
+                  <p className="field-error" role="alert">
+                    <AlertTriangle size={14} /> {setupError}
+                  </p>
                 )}
                 {!paperQuestions.length && (
                   <p className="field-error" role="alert">
-                    <AlertTriangle size={14} /> This paper has no exam-ready questions yet.
+                    <AlertTriangle size={14} /> This paper has no exam-ready
+                    questions yet.
                   </p>
                 )}
-                <button type="button" className="btn btn-primary btn-lg" disabled={!paperQuestions.length} onClick={startExam}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-lg"
+                  disabled={!paperQuestions.length}
+                  onClick={startExam}
+                >
                   <Play size={16} /> Start exam
                 </button>
-                <button type="button" className="btn btn-quiet" onClick={onClose}>Cancel</button>
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  onClick={onClose}
+                >
+                  Cancel
+                </button>
               </div>
             </aside>
           </div>
@@ -1340,9 +1630,22 @@ export default function ExamExperience({
                 <div className="ex-review-banner">
                   <strong>Review</strong>
                   <span>
-                    Score {formatMarks(reviewAttempt?.score ?? reviewAttempt?.scoreAtSubmission ?? reviewScore)} /{" "}
-                    {formatMarks(reviewAttempt?.maximumMarks ?? exam.questions.length * exam.config.positiveMarks)} ·{" "}
-                    {formatDateTime(exam.submittedAt)} · {formatClock(Math.round((exam.submittedAt - exam.startedAt) / 1000))} taken
+                    Score{" "}
+                    {formatMarks(
+                      reviewAttempt?.score ??
+                        reviewAttempt?.scoreAtSubmission ??
+                        reviewScore,
+                    )}{" "}
+                    /{" "}
+                    {formatMarks(
+                      reviewAttempt?.maximumMarks ??
+                        exam.questions.length * exam.config.positiveMarks,
+                    )}{" "}
+                    · {formatDateTime(exam.submittedAt)} ·{" "}
+                    {formatClock(
+                      Math.round((exam.submittedAt - exam.startedAt) / 1000),
+                    )}{" "}
+                    taken
                   </span>
                 </div>
               )}
@@ -1351,9 +1654,13 @@ export default function ExamExperience({
                   <button
                     type="button"
                     key={section.name}
-                    aria-current={index === currentSectionIndex ? "page" : undefined}
+                    aria-current={
+                      index === currentSectionIndex ? "page" : undefined
+                    }
                     className={`ex-tab ${index === currentSectionIndex ? "is-active" : ""} ${section.locked ? "is-locked" : ""}`}
-                    disabled={!reviewMode && (sectionalTiming || section.locked)}
+                    disabled={
+                      !reviewMode && (sectionalTiming || section.locked)
+                    }
                     onClick={() => {
                       const qid = section.questionIds[0];
                       if (qid && !section.locked) navigateTo(qid);
@@ -1367,104 +1674,224 @@ export default function ExamExperience({
 
               {currentSection?.locked && (
                 <div className="callout callout-warn">
-                  <AlertTriangle size={16} /> This section has ended and is locked. Your answers are kept.
+                  <AlertTriangle size={16} /> This section has ended and is
+                  locked. Your answers are kept.
                 </div>
               )}
 
               <article className="ex-question" aria-live="polite">
                 <div className="ex-qhead">
-                  <strong>Question {currentQuestionIndex + 1}<span className="muted"> of {exam.questions.length}</span></strong>
+                  <strong>
+                    Question {currentQuestionIndex + 1}
+                    <span className="muted"> of {exam.questions.length}</span>
+                  </strong>
                   <span className="ex-qmarks">
                     +{formatMarks(exam.config.positiveMarks)}
-                    {exam.config.negativeMarks ? ` / −${formatMarks(exam.config.negativeMarks)}` : ""}
+                    {exam.config.negativeMarks
+                      ? ` / −${formatMarks(exam.config.negativeMarks)}`
+                      : ""}
                   </span>
                 </div>
-                <QuestionStem question={currentQuestion} />
+                <QuestionStem question={displayQuestion} />
                 <OptionList
-                  question={currentQuestion}
-                  selectedIndex={Number.isInteger(currentAnswer.answerIndex) ? currentAnswer.answerIndex : null}
+                  question={displayQuestion}
+                  selectedIndex={
+                    Number.isInteger(currentAnswer.answerIndex)
+                      ? currentAnswer.answerIndex
+                      : null
+                  }
                   reveal={reviewMode}
                   disabled={controlsLocked}
                   onSelect={reviewMode ? undefined : updateAnswer}
                 />
               </article>
 
-              {reviewMode && (() => {
-                const selectedIndex = currentAnswer.answerIndex;
-                const correctIndex = currentQuestion.correctAnswerIndex;
-                const hasKey = Number.isInteger(correctIndex);
-                const answered = Number.isInteger(selectedIndex);
-                const isCorrect = answered && hasKey && selectedIndex === correctIndex;
-                return (
-                  <div className="ex-review-details">
-                    <div className={`ex-verdict ${!answered ? "is-skipped" : isCorrect ? "is-right" : "is-wrong"}`}>
-                      <strong>{!answered ? "Not answered" : isCorrect ? "Correct" : "Incorrect"}</strong>
-                      <span>{hasKey ? `Correct option: ${LABELS[correctIndex]}` : "The answer key is no longer available"}</span>
+              {reviewMode &&
+                (() => {
+                  const selectedIndex = currentAnswer.answerIndex;
+                  const correctIndex = currentQuestion.correctAnswerIndex;
+                  const hasKey = Number.isInteger(correctIndex);
+                  const answered = Number.isInteger(selectedIndex);
+                  const isCorrect =
+                    answered && hasKey && selectedIndex === correctIndex;
+                  return (
+                    <div className="ex-review-details">
+                      <div
+                        className={`ex-verdict ${!answered ? "is-skipped" : isCorrect ? "is-right" : "is-wrong"}`}
+                      >
+                        <strong>
+                          {!answered
+                            ? "Not answered"
+                            : isCorrect
+                              ? "Correct"
+                              : "Incorrect"}
+                        </strong>
+                        <span>
+                          {hasKey
+                            ? `Correct option: ${LABELS[correctIndex]}`
+                            : "The answer key is no longer available"}
+                        </span>
+                      </div>
+                      <dl className="ex-metrics">
+                        <div>
+                          <dt>Time spent</dt>
+                          <dd>
+                            {formatClock(
+                              Math.round(
+                                (currentAnswer.timeSpentMs || 0) / 1000,
+                              ),
+                            )}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Visits</dt>
+                          <dd>{currentAnswer.visitCount || 0}</dd>
+                        </div>
+                        <div>
+                          <dt>Answer changes</dt>
+                          <dd>{currentAnswer.answerChangeCount || 0}</dd>
+                        </div>
+                        <div>
+                          <dt>Marked</dt>
+                          <dd>{currentAnswer.marked ? "Yes" : "No"}</dd>
+                        </div>
+                      </dl>
+                      {currentAnswer.answerChanges?.length > 0 && (
+                        <details className="disclosure">
+                          <summary>Answer change history</summary>
+                          <ol className="ex-changes">
+                            {currentAnswer.answerChanges.map((change, i) => (
+                              <li key={`${change.at || i}-${i}`}>
+                                {change.from === null
+                                  ? "No answer"
+                                  : LABELS[change.from]}{" "}
+                                →{" "}
+                                {change.to === null
+                                  ? "Cleared"
+                                  : LABELS[change.to]}
+                                {change.at
+                                  ? ` · ${new Date(change.at).toLocaleTimeString()}`
+                                  : ""}
+                              </li>
+                            ))}
+                          </ol>
+                        </details>
+                      )}
+                      <Explanation question={displayQuestion} />
                     </div>
-                    <dl className="ex-metrics">
-                      <div><dt>Time spent</dt><dd>{formatClock(Math.round((currentAnswer.timeSpentMs || 0) / 1000))}</dd></div>
-                      <div><dt>Visits</dt><dd>{currentAnswer.visitCount || 0}</dd></div>
-                      <div><dt>Answer changes</dt><dd>{currentAnswer.answerChangeCount || 0}</dd></div>
-                      <div><dt>Marked</dt><dd>{currentAnswer.marked ? "Yes" : "No"}</dd></div>
-                    </dl>
-                    {currentAnswer.answerChanges?.length > 0 && (
-                      <details className="disclosure">
-                        <summary>Answer change history</summary>
-                        <ol className="ex-changes">
-                          {currentAnswer.answerChanges.map((change, i) => (
-                            <li key={`${change.at || i}-${i}`}>
-                              {change.from === null ? "No answer" : LABELS[change.from]} → {change.to === null ? "Cleared" : LABELS[change.to]}
-                              {change.at ? ` · ${new Date(change.at).toLocaleTimeString()}` : ""}
-                            </li>
-                          ))}
-                        </ol>
-                      </details>
-                    )}
-                    <Explanation question={currentQuestion} />
-                  </div>
-                );
-              })()}
+                  );
+                })()}
 
               <div className="ex-actions">
+                {reviewMode && onToggleStar && (
+                  <button
+                    type="button"
+                    className={`btn ${currentStarred ? "btn-active" : ""}`}
+                    aria-pressed={currentStarred}
+                    onClick={() =>
+                      onToggleStar(
+                        liveQuestions.get(currentQuestion.id) ||
+                          currentQuestion,
+                      )
+                    }
+                  >
+                    <Star size={15} />{" "}
+                    {currentStarred ? "Starred" : "Star question"}
+                  </button>
+                )}
                 {!reviewMode && (
                   <>
-                    <button type="button" className="btn" disabled={controlsLocked} onClick={clearAnswer}>Clear</button>
-                    <button type="button" className={`btn ${currentAnswer.marked ? "btn-active" : ""}`} disabled={controlsLocked} onClick={toggleReview} aria-pressed={Boolean(currentAnswer.marked)}>
-                      <Flag size={15} /> {currentAnswer.marked ? "Unmark" : "Mark for review"}
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={controlsLocked}
+                      onClick={clearAnswer}
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn ${currentAnswer.marked ? "btn-active" : ""}`}
+                      disabled={controlsLocked}
+                      onClick={toggleReview}
+                      aria-pressed={Boolean(currentAnswer.marked)}
+                    >
+                      <Flag size={15} />{" "}
+                      {currentAnswer.marked ? "Unmark" : "Mark for review"}
                     </button>
                   </>
                 )}
                 <span className="ex-spacer" />
-                <button type="button" className="btn" onClick={() => previousQuestionId && navigateTo(previousQuestionId)} disabled={!previousQuestionId || (!reviewMode && controlsLocked)}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() =>
+                    previousQuestionId && navigateTo(previousQuestionId)
+                  }
+                  disabled={
+                    !previousQuestionId || (!reviewMode && controlsLocked)
+                  }
+                >
                   <ChevronLeft size={16} /> Previous
                 </button>
                 {!nextQuestionId ? (
                   reviewMode ? (
-                    <button type="button" className="btn btn-primary" onClick={leaveReview}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={leaveReview}
+                    >
                       {reviewOrigin === "result" ? "Back to result" : "Done"}
                     </button>
                   ) : (
-                    <button type="button" className="btn btn-primary" onClick={() => setConfirmSubmit(true)}>Submit exam</button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => setConfirmSubmit(true)}
+                    >
+                      Submit exam
+                    </button>
                   )
                 ) : (
-                  <button type="button" className="btn btn-primary" onClick={() => nextQuestionId && navigateTo(nextQuestionId)} disabled={!reviewMode && controlsLocked}>
-                    {reviewMode ? "Next" : "Save & next"} <ChevronRight size={16} />
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => nextQuestionId && navigateTo(nextQuestionId)}
+                    disabled={!reviewMode && controlsLocked}
+                  >
+                    {reviewMode ? "Next" : "Save & next"}{" "}
+                    <ChevronRight size={16} />
                   </button>
                 )}
                 {!reviewMode && nextQuestionId && (
-                  <button type="button" className="btn btn-quiet" onClick={() => setConfirmSubmit(true)}>Submit</button>
+                  <button
+                    type="button"
+                    className="btn btn-quiet"
+                    onClick={() => setConfirmSubmit(true)}
+                  >
+                    Submit
+                  </button>
                 )}
               </div>
             </main>
             {palette}
-            {paletteOpen && <button type="button" className="ex-scrim" aria-label="Close palette" onClick={() => setPaletteOpen(false)} />}
+            {paletteOpen && (
+              <button
+                type="button"
+                className="ex-scrim"
+                aria-label="Close palette"
+                onClick={() => setPaletteOpen(false)}
+              />
+            )}
           </div>
         )}
 
         {exam?.status === "submitted" && result && (
           <div className="ex-result">
             <div className="ex-result-card">
-              <span className="ex-result-icon"><Check size={26} /></span>
+              <span className="ex-result-icon">
+                <Check size={26} />
+              </span>
               <h3>Exam submitted</h3>
               <p className="muted">
                 {exam.finishReason === "time"
@@ -1478,20 +1905,56 @@ export default function ExamExperience({
                 <span>/ {formatMarks(result.max)} marks</span>
               </div>
               <div className="stat-row">
-                <div className="stat stat-ok"><span className="stat-label">Correct</span><strong className="stat-value">{result.correct}</strong></div>
-                <div className="stat stat-bad"><span className="stat-label">Incorrect</span><strong className="stat-value">{result.incorrect}</strong></div>
-                <div className="stat"><span className="stat-label">Unanswered</span><strong className="stat-value">{result.unanswered}</strong></div>
-                <div className="stat"><span className="stat-label">Accuracy</span><strong className="stat-value">{result.attempted ? `${Math.round((result.correct / result.attempted) * 100)}%` : "—"}</strong></div>
+                <div className="stat stat-ok">
+                  <span className="stat-label">Correct</span>
+                  <strong className="stat-value">{result.correct}</strong>
+                </div>
+                <div className="stat stat-bad">
+                  <span className="stat-label">Incorrect</span>
+                  <strong className="stat-value">{result.incorrect}</strong>
+                </div>
+                <div className="stat">
+                  <span className="stat-label">Unanswered</span>
+                  <strong className="stat-value">{result.unanswered}</strong>
+                </div>
+                <div className="stat">
+                  <span className="stat-label">Accuracy</span>
+                  <strong className="stat-value">
+                    {result.attempted
+                      ? `${Math.round((result.correct / result.attempted) * 100)}%`
+                      : "—"}
+                  </strong>
+                </div>
               </div>
               {attemptSaveError && (
                 <div className="callout callout-danger" role="alert">
-                  <AlertTriangle size={16} /> Could not save this result to your history: {attemptSaveError}. Keep this screen open and reload the app to retry.
+                  <AlertTriangle size={16} /> Could not save this result to your
+                  history: {attemptSaveError}. Keep this screen open and reload
+                  the app to retry.
                 </div>
               )}
               <div className="form-actions">
-                <button type="button" className="btn" onClick={startReviewFromResult}>Review answers</button>
-                <button type="button" className="btn" onClick={() => closeAndClear("analytics")}>View analytics</button>
-                <button type="button" className="btn btn-primary" onClick={() => closeAndClear()}>Done</button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={startReviewFromResult}
+                >
+                  Review answers
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => closeAndClear("analytics")}
+                >
+                  View analytics
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => closeAndClear()}
+                >
+                  Done
+                </button>
               </div>
             </div>
           </div>
@@ -1504,14 +1967,30 @@ export default function ExamExperience({
           onClose={() => setConfirmSubmit(false)}
           footer={
             <>
-              <button type="button" className="btn" onClick={() => setConfirmSubmit(false)}>Keep going</button>
-              <button type="button" className="btn btn-primary" data-autofocus onClick={() => finishExam("manual")}>Submit now</button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setConfirmSubmit(false)}
+              >
+                Keep going
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-autofocus
+                onClick={() => finishExam("manual")}
+              >
+                Submit now
+              </button>
             </>
           }
         >
           <p className="confirm-message">
-            {exam ? `${answeredCount} of ${exam.questions.length} answered` : ""}
-            {markedCount ? ` · ${markedCount} marked for review` : ""}. You can’t change answers after submitting.
+            {exam
+              ? `${answeredCount} of ${exam.questions.length} answered`
+              : ""}
+            {markedCount ? ` · ${markedCount} marked for review` : ""}. You
+            can’t change answers after submitting.
           </p>
         </Modal>
       </div>

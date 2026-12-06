@@ -29,14 +29,19 @@ const stringList = (value) =>
     .map((item) => (isRemoteUrl(item) ? item.trim() : normalizeImagePath(item)));
 
 /** Every image path a question points at (local paths and remote URLs). */
-export function questionImageRefs(q) {
-  const refs = [
+function ownImageRefs(q) {
+  return [
     ...stringList([q?.questionImage]),
     ...stringList(q?.questionImages),
     ...stringList(q?.comprehensionImages),
     ...stringList(q?.optionImageSources),
     ...(q?.options || []).filter(isImagePath).map((o) => (isRemoteUrl(o) ? o : normalizeImagePath(o))),
   ];
+}
+
+export function questionImageRefs(q) {
+  const refs = [...ownImageRefs(q)];
+  for (const t of Object.values(q?.translations || {})) refs.push(...ownImageRefs(t));
   return [...new Set(refs)];
 }
 
@@ -192,6 +197,9 @@ export function normalizeQuestion(raw, index = 0, { knownImages = null, keepFlag
       ? q.correctAnswer
       : "";
 
+  q.lang = (raw.lang ?? raw.questionLang) === "gu" ? "gu" : "en";
+  q.translations = normalizeTranslations(raw);
+
   const referenced = localImageRefs(q);
   const missingImages = knownImages === null ? [] : referenced.filter((p) => !knownImages.has(p));
 
@@ -225,6 +233,47 @@ export function normalizeQuestion(raw, index = 0, { knownImages = null, keepFlag
   q.practiceReady = !needsReview && Number.isInteger(answerIndex);
   q.reviewReasons = [...new Set([...priorReasons, ...contentReasons])];
   return q;
+}
+
+const optionList = (value, fill) => {
+  const out = Array.isArray(value) ? value.slice(0, OPTION_COUNT) : [];
+  while (out.length < OPTION_COUNT) out.push(fill);
+  return out;
+};
+
+/**
+ * `translations.gu` in canonical form. Also upgrades the flat `*_guj_*` fields written by the earlier answer-key
+ * prototype (question_guj_text, options_guj_text, …) so those backups import cleanly.
+ */
+function normalizeTranslations(raw) {
+  const out = {};
+  const given = raw.translations && typeof raw.translations === "object" ? raw.translations : {};
+  const legacy =
+    !given.gu && (raw.hasGujarati || raw.question_guj_text || raw.options_guj_text)
+      ? {
+          question: raw.question_guj_text,
+          questionImages: raw.question_guj_images?.length ? raw.question_guj_images : raw.question_guj_image ? [raw.question_guj_image] : [],
+          options: raw.options_guj_text,
+          optionImageSources: raw.option_guj_image_sources,
+        }
+      : null;
+  const t = given.gu || legacy;
+  if (t && typeof t === "object") {
+    const images = [...new Set([...stringList([t.questionImage]), ...stringList(t.questionImages)])];
+    out.gu = {
+      question: typeof t.question === "string" ? t.question : "",
+      questionHtml: cleanHtml(t.questionHtml),
+      questionImages: images,
+      questionImage: images[0] || null,
+      options: optionList(t.options, "").map((v) => (typeof v === "string" ? v : "")),
+      optionHtml: optionList(t.optionHtml, "").map((v) => cleanHtml(v)),
+      optionImageSources: optionList(t.optionImageSources, null).map((v) =>
+        typeof v === "string" && v.trim() ? (isRemoteUrl(v) ? v.trim() : normalizeImagePath(v)) : null,
+      ),
+      hasQuestionSnapshot: Boolean(t.hasQuestionSnapshot),
+    };
+  }
+  return out;
 }
 
 /** Same checks as normalizeQuestion, used to filter what is exam-eligible. */

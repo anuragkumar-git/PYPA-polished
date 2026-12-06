@@ -217,6 +217,7 @@ function Shell() {
             resume={session.mode === "resume"}
             reviewAttempt={session.mode === "review" ? session.attempt : null}
             onSavePaperSettings={(paperId, examSettings) => library.updatePaper(paperId, { examSettings })}
+            onToggleStar={(question) => library.toggleStar(question).catch(() => {})}
             onFixQuestions={(paperId) => {
               closeSession();
               navigate("papers", paperId, { status: "review" });

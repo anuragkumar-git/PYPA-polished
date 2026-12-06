@@ -111,3 +111,11 @@ const toMyFormat = (p) => ({
 * **Questions split across a page break** are not stitched together.
 * **Hindi / bilingual sheets** and other sheet layouts (different providers) — layout constants (cell borders, label column at x < 55 pt) are tuned to this format.
 * Answers are always editable in the review screen; questions with `flags` are outlined in the UI.
+
+
+## Answer keys, bilingual text and rich formatting (v2)
+
+- `extractAnswerKey.js` reads an answer-key PDF (“Question Paper Preview”): every question is printed twice (English, Gujarati); the pair is merged into one question with a `guj` view. `toPypa.js` stores it as `translations.gu`.
+- `actualText.js` reads `/ActualText` (the exact Unicode of Indic clusters that pdf.js cannot recover from glyphs), following `/Contents` arrays and **form XObjects**, and `readFontInfo()` reads declared font weight / italic from FontDescriptors.
+- `pdfRuns.js` records, per run, its font, bold/italic and (per character) underline — from thin filled/stroked bars — and `markScripts()` tags superscript/subscript runs.
+- `parsePaper.js` `buildLines` carries that into `pieces` → `ln.html`; `linesToHtml()` joins lines like `linesToText()` and returns `null` when a block has no formatting.

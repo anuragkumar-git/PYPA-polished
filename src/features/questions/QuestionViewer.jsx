@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Modal from "../../ui/Modal.jsx";
-import { Chip } from "../../ui/Primitives.jsx";
+import { Chip, Segmented } from "../../ui/Primitives.jsx";
 import { AlertTriangle, ChevronLeft, ChevronRight, Pencil, Star, Trash2 } from "../../ui/icons.js";
 import QuestionView from "../../components/QuestionView.jsx";
+import { LANGUAGES, hasTranslation, localizeQuestion } from "../../lib/language.js";
 import { formatDuration, percent } from "../../lib/format.js";
 import { isQuestionReady } from "../../lib/schema.js";
 
@@ -12,6 +13,7 @@ export function QuestionStatusChips({ question, stat }) {
     <>
       {!ready && <Chip tone="warn">Needs review</Chip>}
       {question.starred && <Chip tone="brand">Starred</Chip>}
+      {hasTranslation(question) && <Chip title="Available in English and Gujarati">EN + ગુ</Chip>}
       {stat?.last === "correct" && <Chip tone="ok">Last: correct</Chip>}
       {stat?.last === "wrong" && <Chip tone="bad">Last: wrong</Chip>}
       {stat?.last === "skipped" && <Chip>Last: skipped</Chip>}
@@ -22,6 +24,8 @@ export function QuestionStatusChips({ question, stat }) {
 /** Full question — rendered with the same components as the exam — with prev/next. */
 export default function QuestionViewer({ list, index, paperTitles, stats, onIndex, onClose, onEdit, onDelete, onStar }) {
   const question = list[index];
+  const [lang, setLang] = useState("en");                         // "en" | "gu" | "both"
+  const anyTranslation = list.some((q) => hasTranslation(q));
 
   useEffect(() => {
     const onKey = (event) => {
@@ -83,7 +87,36 @@ export default function QuestionViewer({ list, index, paperTitles, stats, onInde
         </div>
       )}
 
-      <QuestionView question={question} reveal />
+      {anyTranslation && (
+        <div className="lang-switch">
+          <Segmented
+            label="Question language"
+            value={lang}
+            onChange={setLang}
+            options={[
+              { value: "en", label: LANGUAGES.en.native },
+              { value: "gu", label: LANGUAGES.gu.native },
+              { value: "both", label: "Both" },
+            ]}
+          />
+          {!hasTranslation(question) && <span className="muted small">This question has a single language.</span>}
+        </div>
+      )}
+
+      {lang === "both" && hasTranslation(question) ? (
+        <div className="lang-both">
+          <section aria-label={LANGUAGES.en.label}>
+            <h4 className="lang-label">{LANGUAGES.en.native}</h4>
+            <QuestionView question={question} reveal showExplanation={false} />
+          </section>
+          <section aria-label={LANGUAGES.gu.label}>
+            <h4 className="lang-label">{LANGUAGES.gu.native}</h4>
+            <QuestionView question={localizeQuestion(question, "gu")} reveal />
+          </section>
+        </div>
+      ) : (
+        <QuestionView question={localizeQuestion(question, lang === "both" ? "en" : lang)} reveal />
+      )}
 
       {stat && (
         <div className="q-history">
